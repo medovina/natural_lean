@@ -366,12 +366,14 @@ def match_binder (s: Syntax) : Option (BinderType × IdVars × Term) :=
     | `(∀ $x:ident, $t) => .some (.all, [(x, none)], t)
     | `(∀ $xs:ident* : $type, $t) =>
         .some (.all, xs.toList.map (·, ":", type), t)
+    | `(∀ (_ : $type), $t) => .some (.all, [(mkIdent `_, ":", type)], t)
     | `(∀ $xs:bracketedBinder*, $t) =>
         .some (.all, xs.toList.map of_bracketed_binder, t)
     | `(∀ $x:ident ∈ $s, $t) => .some (.all, [(x, "∈", s)], t)
     | `(∃ $x:ident, $t) => .some (.exists, [(x, none)], t)
     | `(∃ $[$xs:ident]* : $type, $t) =>
         .some (.exists, xs.toList.map (·, ":", type), t)
+    | `(∃ (_ : $type), $t) => .some (.all, [(mkIdent `_, ":", type)], t)
     | `(∃ $xs:bracketedExplicitBinders*, $t) =>
         .some (.exists, xs.toList.map of_bracketed_ex_binder, t)
     | `(∃ $x:ident ∈ $s, $t) => .some (.exists, [(x, "∈", s)], t)
@@ -397,10 +399,9 @@ def mk_for_all1 (dep: Bool) (vars: IdVars) (t: Term) : CoreM Term :=
     | (x, some (":", t)), a => `(∀ $x : $t, $a)
     | (x, some ("∈", t)), a =>
         if dep then
-          -- Generate a dependent implication so that the fact that
-          -- x ∈ t will be available in proofs.
-          `(∀ $x:ident, (_ : $x ∈ $t) → $a)
-        else `(∀ $x:ident ∈ $t, $a)
+          -- Add a parameter of type x ∈ t so that fact will be available in proofs.
+          `(∀ $x:ident, ∀ (_ : $x ∈ $t), $a)
+        else `(∀ $x:ident ∈ $t, $a)   -- Lean expands this to ∀ $x, $x ∈ $t → $a
     | _, _ => throwError "mk_for_all: unknown op") t
 
 def mk_for_all := mk_for_all1 false
@@ -411,10 +412,9 @@ def mk_exists1 (dep: Bool) (vars: IdVars) (t: Term) : CoreM Term :=
     | (x, some (":", t)), a => `(∃ $x:ident : $t, $a)
     | (x, some ("∈", t)), a =>
         if dep then
-          -- Generate a dependent implication so that the fact that
-          -- x ∈ t will be available in proofs.
-          `(∃ $x:ident, $x ∈ $t ∧ ((_ : $x ∈ $t) → $a))
-        else `(∃ $x:ident ∈ $t, $a)
+          -- Add a parameter of type x ∈ t so that fact will be available in proofs.
+          `(∃ $x:ident, ∃ (_ : $x ∈ $t), $a)
+        else `(∃ $x:ident ∈ $t, $a)   -- Lean expands this to ∃ $x, $x ∈ $t ∧ $a
     | _, _ => throwError "mk_exists: unknown op") t
 
 def mk_exists := mk_exists1 false
