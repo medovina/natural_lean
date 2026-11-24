@@ -33,11 +33,17 @@ theorem mem_ofPred_eq {x : α} {p : α → Prop} : (x ∈ {y : α | p y}) = p x 
 
 grind_pattern mem_ofPred_eq => x ∈ Set.ofPred p
 
--- Define a coercion from sets to types.
+-- Define a coercion from sets to subtypes.
 
 @[coe, reducible] def Elem (s : Set α) : Type u := {x // x ∈ s}
 
 instance : CoeSort (Set α) (Type u) := ⟨Elem⟩
+
+-- A variant of Subtype.exists' from Mathlib.
+@[default_rule]
+theorem Subtype.exists1 {p : α → Prop} {q : ∀ x, p x → Prop} :
+  (∃ x : { a // p a }, q x x.2) → (∃ x h, q x h) :=
+    (@Subtype.exists _ _ fun x => q x.1 x.2).mp
 
 -- universal set for any type
 

@@ -3,6 +3,7 @@ module
 import Lean
 public import Lean.Elab.Command
 public meta import Lean.Elab.Tactic.ElabTerm
+public import Lean.LabelAttribute
 
 import Batteries.Data.List.Basic
 import Aesop
@@ -373,7 +374,7 @@ def match_binder (s: Syntax) : Option (BinderType × IdVars × Term) :=
     | `(∃ $x:ident, $t) => .some (.exists, [(x, none)], t)
     | `(∃ $[$xs:ident]* : $type, $t) =>
         .some (.exists, xs.toList.map (·, ":", type), t)
-    | `(∃ (_ : $type), $t) => .some (.all, [(mkIdent `_, ":", type)], t)
+    | `(∃ (_ : $type), $t) => .some (.exists, [(mkIdent `_, ":", type)], t)
     | `(∃ $xs:bracketedExplicitBinders*, $t) =>
         .some (.exists, xs.toList.map of_bracketed_ex_binder, t)
     | `(∃ $x:ident ∈ $s, $t) => .some (.exists, [(x, "∈", s)], t)
@@ -393,31 +394,19 @@ partial def match_binders (s: Syntax): Option (BinderType × IdVars × Term) :=
               if b == b' then .some (b, vars ++ vars', t')
               else m
 
-def mk_for_all1 (dep: Bool) (vars: IdVars) (t: Term) : CoreM Term :=
+def mk_for_all (vars: IdVars) (t: Term) : CoreM Term :=
   vars.foldrM (fun
     | (x, none), a => `(∀ $x, $a)
     | (x, some (":", t)), a => `(∀ $x : $t, $a)
-    | (x, some ("∈", t)), a =>
-        if dep then
-          -- Add a parameter of type x ∈ t so that fact will be available in proofs.
-          `(∀ $x:ident, ∀ (_ : $x ∈ $t), $a)
-        else `(∀ $x:ident ∈ $t, $a)   -- Lean expands this to ∀ $x, $x ∈ $t → $a
+    | (x, some ("∈", t)), a => `(∀ $x:ident ∈ $t, $a)
     | _, _ => throwError "mk_for_all: unknown op") t
 
-def mk_for_all := mk_for_all1 false
-
-def mk_exists1 (dep: Bool) (vars: IdVars) (t: Term) : CoreM Term :=
+def mk_exists (vars: IdVars) (t: Term) : CoreM Term :=
   vars.foldrM (fun
     | (x, none), a => `(∃ $x:ident, $a)
     | (x, some (":", t)), a => `(∃ $x:ident : $t, $a)
-    | (x, some ("∈", t)), a =>
-        if dep then
-          -- Add a parameter of type x ∈ t so that fact will be available in proofs.
-          `(∃ $x:ident, ∃ (_ : $x ∈ $t), $a)
-        else `(∃ $x:ident ∈ $t, $a)   -- Lean expands this to ∃ $x, $x ∈ $t ∧ $a
+    | (x, some ("∈", t)), a => `(∃ $x:ident ∈ $t, $a)
     | _, _ => throwError "mk_exists: unknown op") t
-
-def mk_exists := mk_exists1 false
 
 def mk_exists_unique (vars: IdVars) (t: Term) : CoreM Term := match vars with
   | [(x, none)] => `(*∃! $x:ident, $t)
@@ -427,6 +416,12 @@ def mk_exists_unique (vars: IdVars) (t: Term) : CoreM Term := match vars with
 
 def mk_exists_or_unique (unique: Bool) (vars: IdVars) (t: Term) : CoreM Term :=
   (if unique then mk_exists_unique else mk_exists) vars t
+
+public def mk_binder (bt: BinderType) (xs: IdVars) (t: Term) : CoreM Term :=
+  (match bt with
+    | .all => mk_for_all
+    | .exists => mk_exists
+    | .exists_unique => mk_exists_unique) xs t
 
 def for_all (xs: Vars) (t: Term) : CoreM Term :=
   if xs == [] then pure t else mk_for_all (map_fst mkIdent xs) t
@@ -600,16 +595,27 @@ elab "rapply" e:term : tactic => do
   let e ← elabTerm e none
   Tactic.liftMetaTactic (rapply · e)
 
--- Here we reduce the default extent of an Aesop search so that it will succeed or fail
+-- Here we reduce the default extent of grind and Aesop searches so they will succeed or fail
 -- more quickly.
+
+def grind_config : Grind.Config := { instances := 200 }
+
 def aesop_config : Aesop.Options :=
   { maxRuleApplicationDepth := 10, maxRuleApplications := 50, maxNormIterations := 20,
     terminal := true, warnOnNonterminal := false }
 
+register_label_attr default_rule
+
+-- Below we call mkIdent to avoid a hygiene suffix, which will cause
+-- trouble in this context.
 macro "default" : tactic =>
-  `(tactic| first | trivial | grind | aesop (config := aesop_config) |
-            (intros; solve_by_elim) |
-            fail "default tactic could not prove goal")
+  `(tactic| first
+      | trivial
+      | (apply_rules using $(mkIdent `default_rule) ; done)
+      | grind (config := grind_config)
+      | aesop (config := aesop_config)
+      | (intros; solve_by_elim)
+      | fail "default tactic could not prove goal")
 
 macro "default_apply" ts:ident+ : tactic => do
   let aesop_rules ← ts.mapM (fun i => `(Aesop.rule_expr| safe (by rapply $i)))
@@ -617,7 +623,7 @@ macro "default_apply" ts:ident+ : tactic => do
   `(tactic| first
       | (apply $t; done)
       | (apply_rules [$[$ts:ident],*] ; done)
-      | grind [$[$ts:ident],*]
+      | grind (config := grind_config) [$[$ts:ident],*]
       | aesop (config := aesop_config) (add $aesop_rules,*)
       | solve_by_elim [$[$ts:ident],*]
       | fail "default_apply could not prove goal")

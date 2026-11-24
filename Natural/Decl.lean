@@ -702,7 +702,11 @@ def of_theorem (corollary_of: List Ident)
     | _ => throwError "unknown theorem"
 
 partial def final_elab (s: Syntax): CoreM Syntax := do
-  let s ← if s.getKind == ``exists_unique then elab_expr s <&> (·.raw) else pure s
+  let s ← if s.getKind == ``exists_unique then elab_expr s <&> (·.raw)
+    else match s with
+      | `(∀ $x:ident ∈ $s, $t) => `(∀ $x:ident, ∀ (_ : $x ∈ $s), $t)
+      | `(∃ $x:ident ∈ $s, $t) => `(∃ $x:ident, ∃ (_ : $x ∈ $s), $t)
+      | _ => pure s
   match s with
     | .node info kind args => .node info kind <$> args.mapM final_elab
     | _ => pure s

@@ -646,12 +646,6 @@ def resolve_app_or_mul (t u: Term): TermElabM Term := do
               `($t $(← convert_to arg_type u))
           | .none => `($t $u)
 
-def mk_binder (bt: BinderType) (xs: IdVars) (t: Term) : CoreM Term :=
-  (match bt with
-    | .all => mk_for_all1 true
-    | .exists => mk_exists1 true
-    | .exists_unique => mk_exists_unique) xs t
-
 mutual
 
 -- Resolve the terms in an expression such as (t ∈ u).
@@ -715,7 +709,9 @@ public partial def resolve (s: Syntax) : TermElabM Term := withRef s do
               if b.isAppOfArity ``Membership.mem 5 then
                 let s := b.getArg!' 1   -- e.g. Set.{0} ℕ
                 let c : Term ← delab s
-                `( ({↑$t:term} : $c:term) )   -- ascription to container of base type
+                -- Coerce the element to the base type, and add an ascription to a container
+                -- of the base type.  Mysteriously, .val works here when ↑ sometimes does not.
+                `( ({($t:term).val} : $c:term) )
               else `({$t:term})
           | .none => `({$t:term})
     | _ => match match_binder s with

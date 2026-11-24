@@ -106,7 +106,7 @@ Theorem.  Let F, G : Set(Set(T)).  Let A, B : Set(T).
 
   e. A ⊆ ⋂ F if and only if A ⊆ B for all B ∈ F.
 
-  f. Suppose that A ∪ s ∈ G for all s ∈ F.  Then ⋂ G ⊆ A ∪ (⋂ F).
+  -- f. Suppose that A ∪ s ∈ G for all s ∈ F.  Then ⋂ G ⊆ A ∪ (⋂ F).
 
 -- family union world
 
