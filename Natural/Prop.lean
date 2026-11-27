@@ -191,7 +191,9 @@ def ungroup : Term → List Term
 def and_e_t (x y: Term → CoreM Term): Term → CoreM Term :=
   fun e => do mk_and (← x e) (← y e)
 
-def fresh_var : CoreM Ident := mkIdent <$> mkFreshUserName `x
+public def fresh_var_name (n: Name) : CoreM Ident := mkIdent <$> mkFreshUserName n
+
+def fresh_var : CoreM Ident := fresh_var_name `x
 
 def apply_self (x: Term) (t: Term) : Term :=
   ⟨subst_term x `_self t⟩
@@ -711,7 +713,7 @@ public partial def resolve (s: Syntax) : TermElabM Term := withRef s do
                 let c : Term ← delab s
                 -- Coerce the element to the base type, and add an ascription to a container
                 -- of the base type.  Mysteriously, .val works here when ↑ sometimes does not.
-                `( ({($t:term).val} : $c:term) )
+                `( ({($t:term).$(mkIdent `val)} : $c:term) )
               else `({$t:term})
           | .none => `({$t:term})
     | _ => match match_binder s with

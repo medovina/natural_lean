@@ -550,6 +550,23 @@ def ex_pattern : List Ident → CoreM Term
       let p ← ex_pattern xs
       `(⟨$x, $p⟩)
 
+partial def gather_subproofs (s: Syntax) : CoreM (Syntax × List Ident) :=
+  match s with
+    | `(by default) => do
+        let h ← fresh_var_name `h
+        pure (← `($h), [h])
+    | _ => match s with
+      | .node info kind args => do
+          let args_ids ← args.mapM gather_subproofs
+          let (args, ids) := args_ids.unzip
+          pure (.node info kind args, ids.toList.flatten)
+      | _ => pure (s, [])
+
+-- Transform each proof inside a proposition into a new existential variable.
+partial def subproofs_exist (s: Syntax) : CoreM Term := do
+  let (s, conv) ← gather_subproofs s
+  conv.foldrM (fun c t => `(∃ ($c:ident : _), $t)) ⟨s⟩
+
 def this_term : CoreM Term := `(this)
 
 partial def translate (top: Bool) (parent_ex: Vars) (prev: Term) (concl: Option Term)
@@ -560,7 +577,7 @@ partial def translate (top: Bool) (parent_ex: Vars) (prev: Term) (concl: Option 
         if top then pure (← `(by default), prev) else
           if overlap (parent_ex.map (·.1)) (free_vars prev) then
             let vars := map_fst Lean.mkIdent parent_ex
-            let ex ← mk_exists vars prev
+            let ex ← mk_exists vars (← subproofs_exist prev)
             pure (← `(show $ex by default), ex)
           else pure (← this_term, prev)
   | ⟨step, children⟩ :: rest => do
