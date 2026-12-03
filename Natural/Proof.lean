@@ -19,7 +19,7 @@ namespace Natural
 
 public inductive Reason where
   | tactic (t: Syntax.Tactic)
-  | apply (ns: List Ident)
+  | apply (only: Bool) (ns: List Ident)
   | induction (kind: Option Ident)
   | by_definition_of (i: Ident)
 deriving BEq
@@ -27,8 +27,12 @@ deriving BEq
 def tactic : Option Reason → CoreM Term
   | .none => `(by default)
   | some r => match r with
-    | .apply [] => `(by default)
-    | .apply ns => `(by default_apply $(ns.toArray)*)
+    | .apply _ [] => `(by default)
+    | .apply only ns =>
+        if only then
+          `(by default_apply only $(ns.toArray)*)
+        else
+          `(by default_apply $(ns.toArray)*)
     | .tactic t => `(by { $t })
     | .induction kind => match kind with
       | some kind => do
@@ -42,7 +46,8 @@ def tactic : Option Reason → CoreM Term
 
 def of_reason: TSyntax `reason → CoreM (Option Reason)
   | `(reason| [ $t:tactic ]) => pure (Reason.tactic t)
-  | `(reason| $r:reference) => .some <$> Reason.apply <$> of_reference r
+  | `(reason| $[only%$only]? $r:reference) =>
+      .some <$> Reason.apply only.isSome <$> of_reference r
   | `(reason| $[$k:ident]? induction) => pure (Reason.induction k)
   | `(reason| definition) => pure Option.none
   | `(reason| the definition of $i:ident) => pure (.some (.by_definition_of i))
@@ -202,7 +207,7 @@ def of_because_prop : TSyntax ``because_prop → CoreM ProofStep
 
 def of_which_is_contra (stx: TSyntax `which_is_contra): CoreM ProofStep :=
   let contra r := do
-    pure $ .assert mk_false (.some (.apply $ ← r.toList.flatMapM of_reference))
+    pure $ .assert mk_false (.some (.apply false $ ← r.toList.flatMapM of_reference))
   match stx with
     | `(which_is_contra| $_:which_is a contradiction $[to $r:reference]?) => contra r
     | `(which_is_contra| which contradicts $r:reference)
@@ -538,7 +543,7 @@ public def resolve_thm (init_steps: List ProofStep) (thm: Term)
   (implicit, ·) <$> extract_thm block
 
 public def proof_by_multi (names: List Ident) : CoreM Term :=
-  tactic (.some (.apply names))
+  tactic (.some (.apply false names))
 
 public def proof_by (name: Option Ident) : CoreM Term := proof_by_multi name.toList
 

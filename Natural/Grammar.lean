@@ -176,7 +176,7 @@ kdef _the = "the"
 kdef _there = "there"
 
 sdef _iff
-  | "iff" <|> (atomic("if" "and") "only" "if")
+  | "iff" <|> (atomic("if" "and") &"only" "if")
 
 kdef _every = "any" | "every"
 
@@ -207,7 +207,7 @@ syntax for_all_opt_with := for_all_ids ("with" rel_prop)?
 
 -- natural language
 
-syntax adjective := "only" <|> natural_property  -- type: e → t
+syntax adjective := &"only" <|> natural_property  -- type: e → t
 
 syntax comp_adjective_phrase := natural_comparative "than" expr  -- type: e → t
 
@@ -323,7 +323,7 @@ syntax _thm := "Theorem" <|> "Lemma" <|> "Example"
 declare_syntax_cat reason (behavior := symbol)
 sdef_extend reason
   | "[" tactic "]"
-  | (priority := 1) reference
+  | (priority := 1) &"only"? reference
   | atomic(ident ? "induction")
   | (priority := 2) &"definition"
   | "the" &"definition" "of" ident

@@ -617,13 +617,17 @@ macro "default" : tactic =>
       | (intros; solve_by_elim)
       | fail "default tactic could not prove goal")
 
-macro "default_apply" ts:ident+ : tactic => do
+macro "default_apply" only:&"only" ? ts:ident+ : tactic => do
   let aesop_rules ← ts.mapM (fun i => `(Aesop.rule_expr| safe (by rapply $i)))
   let t : Ident := ts[0]?.getD (panic! "default_apply")
+  let grind ← if only.isSome then
+    `(tactic| grind (config := grind_config) only [$[$ts:ident],*])
+  else
+    `(tactic| grind (config := grind_config) [$[$ts:ident],*])
   `(tactic| solve
       | apply $t
       | apply_rules [$[$ts:ident],*]
-      | grind (config := grind_config) [$[$ts:ident],*]
+      | $grind:tactic
       | aesop (config := aesop_config) (add $aesop_rules,*)
       | solve_by_elim [$[$ts:ident],*]
       | fail "default_apply could not prove goal")
