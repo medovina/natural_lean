@@ -598,7 +598,7 @@ elab "rapply" e:term : tactic => do
 -- Here we reduce the default extent of grind and Aesop searches so they will succeed or fail
 -- more quickly.
 
-def grind_config : Grind.Config := { instances := 200 }
+public def grind_config : Grind.Config := { instances := 200 }
 
 def aesop_config : Aesop.Options :=
   { maxRuleApplicationDepth := 10, maxRuleApplications := 50, maxNormIterations := 20,
@@ -609,9 +609,9 @@ register_label_attr default_rule
 -- Below we call mkIdent to avoid a hygiene suffix, which will cause
 -- trouble in this context.
 macro "default" : tactic =>
-  `(tactic| first
+  `(tactic| solve
       | trivial
-      | (apply_rules using $(mkIdent `default_rule) ; done)
+      | apply_rules using $(mkIdent `default_rule)
       | grind (config := grind_config)
       | aesop (config := aesop_config)
       | (intros; solve_by_elim)
@@ -620,9 +620,9 @@ macro "default" : tactic =>
 macro "default_apply" ts:ident+ : tactic => do
   let aesop_rules ← ts.mapM (fun i => `(Aesop.rule_expr| safe (by rapply $i)))
   let t : Ident := ts[0]?.getD (panic! "default_apply")
-  `(tactic| first
-      | (apply $t; done)
-      | (apply_rules [$[$ts:ident],*] ; done)
+  `(tactic| solve
+      | apply $t
+      | apply_rules [$[$ts:ident],*]
       | grind (config := grind_config) [$[$ts:ident],*]
       | aesop (config := aesop_config) (add $aesop_rules,*)
       | solve_by_elim [$[$ts:ident],*]
