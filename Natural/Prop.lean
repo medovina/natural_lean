@@ -537,7 +537,7 @@ partial def of_prop1 (prop: TSyntax `prop): CoreM Term := withRef prop do
     | stx => throwError s!"unknown prop: {stx}"
 
 partial def of_exists_phrase (unique: Bool) (phrase: TSyntax `exists_phrase) : CoreM Term :=
-  withRef phrase do match phrase with
+  match phrase with
     | `(exists_phrase| $vp:var_list $[such that $p:prop]?) => do
         let (vars, cond) ← of_var_list vp
         mk_exists_or_unique unique vars (← opt_and cond (← p.mapM of_prop1))
